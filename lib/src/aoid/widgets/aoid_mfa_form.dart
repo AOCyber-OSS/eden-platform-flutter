@@ -188,6 +188,11 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
     }
   }
 
+  bool get _isRejected {
+    final state = widget.controller.state;
+    return state is AoidFlowAwaitingFactor && state.lastAttemptRejected;
+  }
+
   /// Fixed copy from a closed vocabulary. See the note in AoidLoginForm: a
   /// rejected second factor is reported without a reason on purpose.
   String? _notice() {
@@ -286,14 +291,34 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
               const SizedBox(height: 24),
             ],
 
+          // Segmented: the notice is a banner ABOVE the code, as people
+          // expect from the rest of the app; the single field keeps its line
+          // below.
+          if (_segmented && notice != null) ...[
+            Semantics(
+              liveRegion: true,
+              child: EdenAlert(
+                message: _isRejected ? copy.mfaRejectedMessage : notice,
+                variant: EdenAlertVariant.danger,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
           if (canType && _boxes)
             _digitBoxes(theme, copy)
           else if (canType && _segmented)
-            EdenInput(
+            TextField(
+              key: kAoidMfaBackupFieldKey,
               controller: _otpCtrl,
-              label: copy.backupCodeLabel,
-              autofillHints: const [AutofillHints.oneTimeCode],
+              autofocus: true,
               enabled: !_submitting,
+              textAlign: TextAlign.center,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              decoration: InputDecoration(
+                labelText: copy.backupCodeLabel,
+                border: const OutlineInputBorder(),
+              ),
               // Value DISCARDED — this only reports the return key.
               onSubmitted: (_) => _submit(),
             )
@@ -316,7 +341,7 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
               style: theme.textTheme.bodyMedium,
             ),
 
-          if (notice != null) ...[
+          if (!_segmented && notice != null) ...[
             const SizedBox(height: 16),
             Text(
               notice,
@@ -423,6 +448,10 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
 /// find what is drawn. A ValueKey: it names a box, never a State.
 ValueKey<String> kAoidMfaDigitBoxKey(int index) =>
     ValueKey<String>('aoid.mfa.digit-box.$index');
+
+/// Key on the segmented entry's backup-code field. A ValueKey: it names a
+/// widget, never a State.
+const kAoidMfaBackupFieldKey = ValueKey<String>('aoid.mfa.backup-field');
 
 /// Key on the segmented entry's instruction line.
 const kAoidMfaInstructionKey = ValueKey<String>('aoid.mfa.instruction');

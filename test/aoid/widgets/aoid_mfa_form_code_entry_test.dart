@@ -193,7 +193,7 @@ void main() {
     await tester.tap(find.text('Use a backup code'));
     await tester.pump();
     expect(_box(0), findsNothing);
-    expect(find.byType(EdenInput), findsOneWidget);
+    expect(find.byKey(kAoidMfaBackupFieldKey), findsOneWidget);
     expect(find.text('Backup code'), findsOneWidget);
 
     await tester.tap(find.text('Use your authenticator app'));

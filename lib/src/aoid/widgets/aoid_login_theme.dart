@@ -47,6 +47,7 @@ class AoidLoginTheme {
     this.backupCodeLabel = 'Backup code',
     this.mfaInstruction = '',
     this.backupInstruction = '',
+    this.mfaRejectedMessage = 'That code was not accepted. Try again.',
   });
 
   /// Title above the password step.
@@ -122,6 +123,11 @@ class AoidLoginTheme {
   /// [AoidCodeEntry.segmented] only: the line shown instead of
   /// [mfaInstruction] while the backup-code field is up. Not drawn when empty.
   final String backupInstruction;
+
+  /// [AoidCodeEntry.segmented] only: the banner copy for a refused code. The
+  /// single field keeps its fixed line. Still a fixed string: a refused
+  /// second factor is reported without a reason.
+  final String mfaRejectedMessage;
 
   /// Label for the TOTP / backup-code field.
   final String otpLabel;
