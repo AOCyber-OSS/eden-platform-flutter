@@ -16,6 +16,8 @@
 //  S5 a refused code: the notice shows, the boxes empty, a new code submits
 //  S6 after the sixth digit signed in, Verify sends nothing more (the
 //     ceremony is over; a second submit would replace its outcome)
+//  S7 the instruction line follows the mode: mfaInstruction over the boxes,
+//     backupInstruction over the backup field; nothing when left empty
 //
 // The value never leaves the widget: every assertion reads the REQUEST the
 // fake issuer received, or what is drawn. Every value is a hand-written
@@ -236,5 +238,37 @@ void main() {
     await _settle(tester);
     expect(fake.nativeRequests.length, sent);
     expect(flow.state, isA<AoidFlowComplete>());
+  });
+
+  testWidgets('S7 the instruction line follows the mode', (tester) async {
+    final (flow, _) = await _flowAtMfa();
+    await _pump(
+      tester,
+      flow,
+      theme: const AoidLoginTheme(
+        mfaCodeEntry: AoidCodeEntry.segmented,
+        mfaInstruction: 'Enter the 6-digit code from your authenticator app.',
+        backupInstruction: 'Enter one of your backup codes.',
+      ),
+    );
+    expect(
+      find.text('Enter the 6-digit code from your authenticator app.'),
+      findsOneWidget,
+    );
+    expect(find.text('Enter one of your backup codes.'), findsNothing);
+
+    await tester.tap(find.text('Use a backup code'));
+    await tester.pump();
+    expect(find.text('Enter one of your backup codes.'), findsOneWidget);
+    expect(
+      find.text('Enter the 6-digit code from your authenticator app.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('S7b no instruction line unless one is given', (tester) async {
+    final (flow, _) = await _flowAtMfa();
+    await _pump(tester, flow, theme: _segmented);
+    expect(find.byKey(kAoidMfaInstructionKey), findsNothing);
   });
 }
