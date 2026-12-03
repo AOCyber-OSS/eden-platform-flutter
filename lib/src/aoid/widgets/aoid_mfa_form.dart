@@ -88,6 +88,50 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
   bool _submitting = false;
   String? _selected;
 
+  /// [AoidCodeEntry.segmented]: the person chose "Use a backup code".
+  bool _backup = false;
+
+  bool get _segmented => widget.theme.mfaCodeEntry == AoidCodeEntry.segmented;
+
+  /// Whether the code is being typed into the six digit boxes right now.
+  bool get _boxes => _segmented && !_backup && _activeMethod != 'backup_code';
+
+  @override
+  void initState() {
+    super.initState();
+    // The form listens to ITS OWN controller; nothing outside sees an edit.
+    _otpCtrl.addListener(_codeEdited);
+  }
+
+  /// Digit boxes only: keeps the code to at most six digits (a pasted
+  /// "123 456" becomes "123456"), redraws the boxes, and submits on the
+  /// sixth digit. Does nothing for the single field, which stays as it was.
+  void _codeEdited() {
+    if (!_boxes) return;
+    final raw = _otpCtrl.text;
+    final digits = String.fromCharCodes(
+      raw.codeUnits.where((c) => c >= 0x30 && c <= 0x39),
+    );
+    final clean = digits.length > 6 ? digits.substring(0, 6) : digits;
+    if (clean != raw) {
+      // Runs this listener again with the clean value.
+      _otpCtrl.value = TextEditingValue(
+        text: clean,
+        selection: TextSelection.collapsed(offset: clean.length),
+      );
+      return;
+    }
+    setState(() {});
+    if (clean.length == 6 && !_submitting) _submit();
+  }
+
+  /// Digit boxes only: switches between the boxes and the backup-code field.
+  /// The code typed so far is dropped either way.
+  void _toggleBackup() {
+    _otpCtrl.clear();
+    setState(() => _backup = !_backup);
+  }
+
   List<String> get _methods {
     final state = widget.controller.state;
     return state is AoidFlowAwaitingFactor ? state.availableMethods : const [];
@@ -110,6 +154,7 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
     // BEST-EFFORT ONLY, exactly as in AoidLoginForm — Dart cannot zero a
     // String, so this drops a reference rather than scrubbing memory. Do not
     // describe it as erasure.
+    _otpCtrl.removeListener(_codeEdited);
     _otpCtrl.clear();
     _otpCtrl.dispose();
     super.dispose();
@@ -124,7 +169,16 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
       // argument expression and in the request body, and nowhere else.
       await widget.controller.submitOtp(_otpCtrl.text);
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() => _submitting = false);
+        // A refused code empties the boxes for the next attempt.
+        final state = widget.controller.state;
+        if (_boxes &&
+            state is AoidFlowAwaitingFactor &&
+            state.lastAttemptRejected) {
+          _otpCtrl.clear();
+        }
+      }
     }
   }
 
@@ -182,8 +236,10 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
             ),
             const SizedBox(height: 16),
           ],
-          Text(copy.mfaHeadline, style: theme.textTheme.headlineSmall),
-          const SizedBox(height: 24),
+          if (copy.showMfaHeadline) ...[
+            Text(copy.mfaHeadline, style: theme.textTheme.headlineSmall),
+            const SizedBox(height: 24),
+          ],
 
           // Only render a picker when there is a CHOICE to make. An empty list is
           // the normal early state, and a single offered method is not a
@@ -207,7 +263,18 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
             const SizedBox(height: 24),
           ],
 
-          if (canType)
+          if (canType && _boxes)
+            _digitBoxes(theme, copy)
+          else if (canType && _segmented)
+            EdenInput(
+              controller: _otpCtrl,
+              label: copy.backupCodeLabel,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              enabled: !_submitting,
+              // Value DISCARDED — this only reports the return key.
+              onSubmitted: (_) => _submit(),
+            )
+          else if (canType)
             EdenInput(
               controller: _otpCtrl,
               label: copy.otpLabel,
@@ -243,11 +310,100 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
               fullWidth: true,
             ),
           ],
+
+          // The backup switch, only where no method picker already offers
+          // "Backup code".
+          if (canType && _segmented && methods.length <= 1) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: TextButton(
+                onPressed: _submitting ? null : _toggleBackup,
+                child: Text(
+                  _backup
+                      ? copy.useAuthenticatorLabel
+                      : copy.useBackupCodeLabel,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Six boxes drawing the code, over ONE transparent text field that holds
+  /// it: typing, pasting and OS one-time-code autofill all land in that field,
+  /// which is this form's own controller, as for the single field.
+  Widget _digitBoxes(ThemeData theme, AoidLoginTheme copy) {
+    final colors = theme.colorScheme;
+    final code = _otpCtrl.text;
+    return SizedBox(
+      height: 56,
+      child: Stack(
+        children: [
+          IgnorePointer(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var i = 0; i < 6; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Container(
+                      key: kAoidMfaDigitBoxKey(i),
+                      width: 48,
+                      height: 56,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: i == code.length && !_submitting
+                              ? colors.primary
+                              : colors.outline,
+                          width: i == code.length && !_submitting ? 2 : 1,
+                        ),
+                      ),
+                      child: Text(
+                        i < code.length ? code[i] : '',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Positioned.fill(
+            child: Opacity(
+              opacity: 0,
+              child: TextField(
+                key: kAoidMfaSegmentedFieldKey,
+                controller: _otpCtrl,
+                autofocus: true,
+                enabled: !_submitting,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                showCursor: false,
+                decoration: InputDecoration.collapsed(hintText: copy.otpLabel),
+                // Value DISCARDED — this only reports the return key.
+                onSubmitted: (_) => _submit(),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 }
+
+/// Key on digit box [index] (0-5) of [AoidCodeEntry.segmented], so a test can
+/// find what is drawn. A ValueKey: it names a box, never a State.
+ValueKey<String> kAoidMfaDigitBoxKey(int index) =>
+    ValueKey<String>('aoid.mfa.digit-box.$index');
+
+/// Key on the transparent field the digit boxes draw, so a test can type
+/// into it as a person would. A ValueKey: it names a widget, never a State.
+const kAoidMfaSegmentedFieldKey = ValueKey<String>('aoid.mfa.segmented-field');
 
 /// Key on the MFA step's accent rule, so a test can sample the ambient colour.
 const kAoidMfaAccentRuleKey = ValueKey<String>('aoid.mfa.accent-rule');
