@@ -45,6 +45,8 @@ class AoidLoginTheme {
     this.useBackupCodeLabel = 'Use a backup code',
     this.useAuthenticatorLabel = 'Use your authenticator app',
     this.backupCodeLabel = 'Backup code',
+    this.mfaInstruction = '',
+    this.backupInstruction = '',
   });
 
   /// Title above the password step.
@@ -112,6 +114,14 @@ class AoidLoginTheme {
 
   /// [AoidCodeEntry.segmented] only: the label on the backup-code field.
   final String backupCodeLabel;
+
+  /// [AoidCodeEntry.segmented] only: one centred line above the digit boxes.
+  /// Not drawn when empty (the default).
+  final String mfaInstruction;
+
+  /// [AoidCodeEntry.segmented] only: the line shown instead of
+  /// [mfaInstruction] while the backup-code field is up. Not drawn when empty.
+  final String backupInstruction;
 
   /// Label for the TOTP / backup-code field.
   final String otpLabel;

@@ -269,6 +269,23 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
             const SizedBox(height: 24),
           ],
 
+          if (canType && _segmented)
+            if ((_boxes ? copy.mfaInstruction : copy.backupInstruction)
+                case final line when line.isNotEmpty) ...[
+              SizedBox(
+                width: double.infinity,
+                child: Text(
+                  line,
+                  key: kAoidMfaInstructionKey,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+
           if (canType && _boxes)
             _digitBoxes(theme, copy)
           else if (canType && _segmented)
@@ -406,6 +423,9 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
 /// find what is drawn. A ValueKey: it names a box, never a State.
 ValueKey<String> kAoidMfaDigitBoxKey(int index) =>
     ValueKey<String>('aoid.mfa.digit-box.$index');
+
+/// Key on the segmented entry's instruction line.
+const kAoidMfaInstructionKey = ValueKey<String>('aoid.mfa.instruction');
 
 /// Key on the transparent field the digit boxes draw, so a test can type
 /// into it as a person would. A ValueKey: it names a widget, never a State.
