@@ -162,6 +162,12 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
 
   Future<void> _submit() async {
     if (_submitting || !_codeMethods.contains(_activeMethod)) return;
+    // Segmented only (the default is unchanged): the sixth digit may already
+    // have sent the code. Once the step is no longer awaiting a factor, a
+    // Verify tap would submit into a finished ceremony and replace its outcome.
+    if (_segmented && widget.controller.state is! AoidFlowAwaitingFactor) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
