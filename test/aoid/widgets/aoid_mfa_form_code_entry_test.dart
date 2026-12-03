@@ -18,6 +18,11 @@
 //     ceremony is over; a second submit would replace its outcome)
 //  S7 the instruction line follows the mode: mfaInstruction over the boxes,
 //     backupInstruction over the backup field; nothing when left empty
+//  S8 the backup-code field is an outlined, rounded box with a centred value
+//     (not the underlined EdenInput), labelled backupCodeLabel
+//  S9 a refused code shows a danger EdenAlert banner ABOVE the boxes with
+//     mfaRejectedMessage, no plain red line, and the boxes clear
+//  D3 the default single field keeps today's plain notice text, no banner
 //
 // The value never leaves the widget: every assertion reads the REQUEST the
 // fake issuer received, or what is drawn. Every value is a hand-written
@@ -270,5 +275,69 @@ void main() {
     final (flow, _) = await _flowAtMfa();
     await _pump(tester, flow, theme: _segmented);
     expect(find.byKey(kAoidMfaInstructionKey), findsNothing);
+  });
+
+  testWidgets('S8 the backup field is an outlined, rounded box', (
+    tester,
+  ) async {
+    final (flow, _) = await _flowAtMfa();
+    await _pump(tester, flow, theme: _segmented);
+    await tester.tap(find.text('Use a backup code'));
+    await tester.pump();
+
+    expect(find.byType(EdenInput), findsNothing);
+    final field = tester.widget<TextField>(find.byKey(kAoidMfaBackupFieldKey));
+    expect(field.decoration?.border, isA<OutlineInputBorder>());
+    expect(field.decoration?.labelText, 'Backup code');
+    expect(field.textAlign, TextAlign.center);
+  });
+
+  testWidgets('S9 a refused code: a banner above the boxes, boxes cleared', (
+    tester,
+  ) async {
+    final (flow, _) = await _flowAtMfa(
+      after: const [FakeNativeReject(), FakeNativeTerminal('code-1')],
+    );
+    await _pump(
+      tester,
+      flow,
+      theme: const AoidLoginTheme(
+        mfaCodeEntry: AoidCodeEntry.segmented,
+        mfaRejectedMessage: "That code didn't work. Try again.",
+      ),
+    );
+    await tester.enterText(_codeField, '000000');
+    await _settle(tester);
+
+    final alert = find.byType(EdenAlert);
+    expect(alert, findsOneWidget);
+    final banner = tester.widget<EdenAlert>(alert);
+    expect(banner.message, "That code didn't work. Try again.");
+    expect(banner.variant, EdenAlertVariant.danger);
+    expect(
+      find.text('That code was not accepted. Try again.'),
+      findsNothing,
+      reason: 'the banner replaces the plain line',
+    );
+    expect(
+      tester.getRect(alert).bottom,
+      lessThanOrEqualTo(tester.getRect(_box(0)).top),
+      reason: 'above the boxes',
+    );
+    expect(_drawn(tester), '');
+  });
+
+  testWidgets('D3 the default keeps its plain notice, no banner', (
+    tester,
+  ) async {
+    final (flow, _) = await _flowAtMfa(
+      after: const [FakeNativeReject(), FakeNativeTerminal('code-1')],
+    );
+    await _pump(tester, flow);
+    await tester.enterText(find.byType(EditableText), '000000');
+    await tester.tap(find.text('Verify'));
+    await _settle(tester);
+    expect(find.text('That code was not accepted. Try again.'), findsOneWidget);
+    expect(find.byType(EdenAlert), findsNothing);
   });
 }
