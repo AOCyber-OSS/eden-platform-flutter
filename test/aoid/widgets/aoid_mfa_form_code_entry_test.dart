@@ -14,6 +14,8 @@
 //     backupCodeLabel; Verify submits it as `otp`; "Use your authenticator
 //     app" brings the boxes back, emptied
 //  S5 a refused code: the notice shows, the boxes empty, a new code submits
+//  S6 after the sixth digit signed in, Verify sends nothing more (the
+//     ceremony is over; a second submit would replace its outcome)
 //
 // The value never leaves the widget: every assertion reads the REQUEST the
 // fake issuer received, or what is drawn. Every value is a hand-written
@@ -218,5 +220,21 @@ void main() {
     await tester.enterText(_codeField, '123456');
     await _settle(tester);
     expect(_otps(fake), ['000000', '123456']);
+  });
+
+  testWidgets('S6 Verify after an auto-submitted code sends nothing more', (
+    tester,
+  ) async {
+    final (flow, fake) = await _flowAtMfa();
+    await _pump(tester, flow, theme: _segmented);
+    await tester.enterText(_codeField, '123456');
+    await _settle(tester);
+    expect(flow.state, isA<AoidFlowComplete>());
+    final sent = fake.nativeRequests.length;
+
+    await tester.tap(find.text('Verify'));
+    await _settle(tester);
+    expect(fake.nativeRequests.length, sent);
+    expect(flow.state, isA<AoidFlowComplete>());
   });
 }
