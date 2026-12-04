@@ -38,8 +38,16 @@ class AoidLoginTheme {
     this.passwordLabel = 'Password',
     this.passkeyLabel = 'Sign in with a passkey',
     this.mfaHeadline = 'Two-factor authentication',
+    this.showMfaHeadline = true,
     this.otpLabel = 'Authentication code',
     this.mfaSubmitLabel = 'Verify',
+    this.mfaCodeEntry = AoidCodeEntry.single,
+    this.useBackupCodeLabel = 'Use a backup code',
+    this.useAuthenticatorLabel = 'Use your authenticator app',
+    this.backupCodeLabel = 'Backup code',
+    this.mfaInstruction = '',
+    this.backupInstruction = '',
+    this.mfaRejectedMessage = 'That code was not accepted. Try again.',
   });
 
   /// Title above the password step.
@@ -88,9 +96,55 @@ class AoidLoginTheme {
   /// Title above the second-factor step.
   final String mfaHeadline;
 
+  /// Whether [AoidMfaForm] draws [mfaHeadline] (and the space under it).
+  ///
+  /// Off for a host that already titles the screen itself, so the step is not
+  /// headed twice. Default on: today's form.
+  final bool showMfaHeadline;
+
+  /// How [AoidMfaForm] collects an authenticator code. Opt-in; the default,
+  /// [AoidCodeEntry.single], is the one text field every app has today.
+  final AoidCodeEntry mfaCodeEntry;
+
+  /// [AoidCodeEntry.segmented] only: the control that swaps the digit boxes
+  /// for one field taking a backup code.
+  final String useBackupCodeLabel;
+
+  /// [AoidCodeEntry.segmented] only: the control that swaps back.
+  final String useAuthenticatorLabel;
+
+  /// [AoidCodeEntry.segmented] only: the label on the backup-code field.
+  final String backupCodeLabel;
+
+  /// [AoidCodeEntry.segmented] only: one centred line above the digit boxes.
+  /// Not drawn when empty (the default).
+  final String mfaInstruction;
+
+  /// [AoidCodeEntry.segmented] only: the line shown instead of
+  /// [mfaInstruction] while the backup-code field is up. Not drawn when empty.
+  final String backupInstruction;
+
+  /// [AoidCodeEntry.segmented] only: the banner copy for a refused code. The
+  /// single field keeps its fixed line. Still a fixed string: a refused
+  /// second factor is reported without a reason.
+  final String mfaRejectedMessage;
+
   /// Label for the TOTP / backup-code field.
   final String otpLabel;
 
   /// Label on the second-factor step's submit control.
   final String mfaSubmitLabel;
+}
+
+/// How the sealed [AoidMfaForm] collects an authenticator code.
+///
+/// Presentation only. Either way the code is held by the form, never by the
+/// app, and goes to the same `otp` field of the same request.
+enum AoidCodeEntry {
+  /// One text field taking an authenticator or a backup code (the default).
+  single,
+
+  /// Six digit boxes that submit on the sixth digit (a pasted code is cleaned
+  /// to its digits), with a control switching to one field for a backup code.
+  segmented,
 }
