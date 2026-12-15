@@ -14,7 +14,8 @@
 // userVerification?, timeoutMs?} -> {credentialId, clientDataJSON,
 // authenticatorData, signature, userHandle}, and `createCredential` {rpId,
 // challenge, userId, userName, userVerification?} -> {credentialId,
-// clientDataJSON, attestationObject}; error codes cancelled,
+// clientDataJSON, attestationObject}, and `biometry` -> faceID | touchID |
+// opticID | none; error codes cancelled,
 // not_associated, unsupported, invalid_options, busy, no_window, failed. A
 // rename on either side fails only at runtime.
 //
@@ -53,6 +54,7 @@ import FlutterMacOS
 import AppKit
 #endif
 import AuthenticationServices
+import LocalAuthentication
 
 public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
@@ -85,10 +87,27 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       }
     case "getAssertion":
       getAssertion(call.arguments, reply: AoidOnceResult(result))
+    case "biometry":
+      result(AoidPasskeyPlugin.biometry())
     case "createCredential":
       createCredential(call.arguments, reply: AoidOnceResult(result))
     default:
       result(FlutterMethodNotImplemented)
+    }
+  }
+
+  /// The enrolled biometry's name. `canEvaluatePolicy` only asks; it never
+  /// shows a prompt, so no usage description is involved.
+  static func biometry() -> String {
+    let context = LAContext()
+    guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) else {
+      return "none"
+    }
+    if #available(iOS 17.0, macOS 14.0, *), context.biometryType == .opticID { return "opticID" }
+    switch context.biometryType {
+    case .faceID: return "faceID"
+    case .touchID: return "touchID"
+    default: return "none"
     }
   }
 

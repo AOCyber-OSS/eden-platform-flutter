@@ -29,6 +29,10 @@ enum AoidPasskeyCreationFailure {
   failed,
 }
 
+/// What the device unlocks a passkey with, so an app can name it correctly.
+/// [none] covers no biometry, none enrolled and unknown: say "passkey".
+enum AoidBiometry { faceId, touchId, opticId, none }
+
 /// What [AoidPasskeyCreator.create] answers.
 sealed class AoidPasskeyCreation {
   const AoidPasskeyCreation();
@@ -70,6 +74,29 @@ class AoidPasskeyCreator {
   final bool _onWeb;
   final TargetPlatform? _platformOverride;
 
+  bool get _reachesNative {
+    final platform = _platformOverride ?? defaultTargetPlatform;
+    return !_onWeb &&
+        (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS);
+  }
+
+  /// The biometry set up on this device. Never prompts.
+  Future<AoidBiometry> biometry() async {
+    if (!_reachesNative) return AoidBiometry.none;
+    try {
+      return switch (await _channel.invokeMethod<Object?>('biometry')) {
+        'faceID' => AoidBiometry.faceId,
+        'touchID' => AoidBiometry.touchId,
+        'opticID' => AoidBiometry.opticId,
+        _ => AoidBiometry.none,
+      };
+    } on MissingPluginException {
+      return AoidBiometry.none;
+    } on PlatformException {
+      return AoidBiometry.none;
+    }
+  }
+
   /// Whether this device can create a passkey. Offer nothing when false.
   Future<bool> isSupported() => AoidPlatformPasskeyAuthenticator(
     isWeb: _onWeb,
@@ -79,9 +106,7 @@ class AoidPasskeyCreator {
   /// Shows the system sheet for [publicKey], the
   /// `PublicKeyCredentialCreationOptions` AOID's begin call returned.
   Future<AoidPasskeyCreation> create(Map<String, dynamic> publicKey) async {
-    final platform = _platformOverride ?? defaultTargetPlatform;
-    if (_onWeb ||
-        (platform != TargetPlatform.iOS && platform != TargetPlatform.macOS)) {
+    if (!_reachesNative) {
       return _not(AoidPasskeyCreationFailure.unsupported);
     }
     final rpId = _text(publicKey['rp'], 'id');

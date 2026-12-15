@@ -19,7 +19,8 @@
 //                     signature, userHandle}   (unpadded base64url, all five)
 //   createCredential {rpId, challenge, userId, userName, userVerification?}
 //                 -> {credentialId, clientDataJSON, attestationObject}
-//                 (its Dart half is ../flow/aoid_passkey_creation.dart)
+//   biometry      () -> faceID | touchID | opticID | none
+//                 (the Dart half of both is ../flow/aoid_passkey_creation.dart)
 //   error codes   cancelled | not_associated | unsupported | invalid_options
 //                 | busy | no_window | failed
 //

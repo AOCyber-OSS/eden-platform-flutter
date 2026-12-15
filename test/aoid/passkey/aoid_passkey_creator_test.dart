@@ -11,6 +11,8 @@
 //       channel
 //   C6  Android and web answer unsupported without a call
 //   C7  an app without the native half answers unsupported
+//   C8  the device's biometry is named from a closed set; anything else,
+//       another platform or no native half is none
 //
 // Every fixture is hand-written; the values carry `-` and `_` so a wrong
 // alphabet or a padding "fix" fails C2.
@@ -154,6 +156,33 @@ void main() {
         AoidPasskeyCreationFailure.unsupported,
       );
     }
+    expect(calls, isEmpty);
+  });
+
+  test('C8 the biometry is a closed set', () async {
+    const table = <Object?, AoidBiometry>{
+      'faceID': AoidBiometry.faceId,
+      'touchID': AoidBiometry.touchId,
+      'opticID': AoidBiometry.opticId,
+      'none': AoidBiometry.none,
+      'invented_later': AoidBiometry.none,
+      null: AoidBiometry.none,
+    };
+    for (final MapEntry(key: reply, value: want) in table.entries) {
+      native((_) async => reply);
+      expect(await _onIos.biometry(), want, reason: '$reply');
+    }
+    native((_) async => throw PlatformException(code: 'failed'));
+    expect(await _onIos.biometry(), AoidBiometry.none);
+    messenger.setMockMethodCallHandler(_channel, null);
+    expect(await _onIos.biometry(), AoidBiometry.none);
+    calls.clear();
+    native((_) async => 'faceID');
+    const android = AoidPasskeyCreator(
+      isWeb: false,
+      platform: TargetPlatform.android,
+    );
+    expect(await android.biometry(), AoidBiometry.none);
     expect(calls, isEmpty);
   });
 

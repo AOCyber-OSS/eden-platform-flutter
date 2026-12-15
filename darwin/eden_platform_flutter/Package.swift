@@ -41,7 +41,8 @@ let package = Package(
             ],
             linkerSettings: [
                 // System framework only: no third-party package.
-                .linkedFramework("AuthenticationServices")
+                .linkedFramework("AuthenticationServices"),
+                .linkedFramework("LocalAuthentication")
             ]
         )
     ]
