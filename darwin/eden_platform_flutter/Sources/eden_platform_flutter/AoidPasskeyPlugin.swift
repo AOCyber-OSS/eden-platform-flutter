@@ -12,7 +12,9 @@
 // aoid_platform_passkey_authenticator.dart) carries an identical
 // copy. Methods `isSupported` -> Bool and `getAssertion` {rpId, challenge,
 // userVerification?, timeoutMs?} -> {credentialId, clientDataJSON,
-// authenticatorData, signature, userHandle}; error codes cancelled,
+// authenticatorData, signature, userHandle}, and `createCredential` {rpId,
+// challenge, userId, userName, userVerification?} -> {credentialId,
+// clientDataJSON, attestationObject}; error codes cancelled,
 // not_associated, unsupported, invalid_options, busy, no_window, failed. A
 // rename on either side fails only at runtime.
 //
@@ -66,7 +68,7 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
     registrar.addMethodCallDelegate(AoidPasskeyPlugin(), channel: channel)
   }
 
-  /// Strong reference to the in-flight `AoidAssertionRequest` for the
+  /// Strong reference to the in-flight `AoidAuthorizationRequest` for the
   /// request's whole lifetime. ASAuthorizationController holds its delegate
   /// weakly: without this the delegate is deallocated, the completion never
   /// arrives, and the Dart future hangs forever. Typed `AnyObject` because the
@@ -83,6 +85,8 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       }
     case "getAssertion":
       getAssertion(call.arguments, reply: AoidOnceResult(result))
+    case "createCredential":
+      createCredential(call.arguments, reply: AoidOnceResult(result))
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -114,17 +118,66 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       return
     }
 
-    let request = AoidAssertionRequest(
-      rpId: rpId,
-      challenge: challenge,
-      userVerification: userVerification,
-      anchor: anchor
-    ) { [weak self] outcome in
+    let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
+      relyingPartyIdentifier: rpId
+    )
+    // allowedCredentials stays EMPTY: the discoverable flow lets the user
+    // pick any passkey for this relying party.
+    let assertion = provider.createCredentialAssertionRequest(challenge: challenge)
+    if let preference = AoidAuthorizationRequest.preference(userVerification) {
+      assertion.userVerificationPreference = preference
+    }
+    run(assertion, anchor: anchor, reply: reply)
+  }
+
+  /// Creates a platform passkey for the user AOID named in its options.
+  private func createCredential(_ arguments: Any?, reply: AoidOnceResult) {
+    guard
+      let args = arguments as? [String: Any],
+      let rpId = args["rpId"] as? String, !rpId.isEmpty,
+      let challengeText = args["challenge"] as? String,
+      let challenge = Data(aoidBase64URL: challengeText), !challenge.isEmpty,
+      let userIdText = args["userId"] as? String,
+      let userId = Data(aoidBase64URL: userIdText), !userId.isEmpty,
+      let userName = args["userName"] as? String, !userName.isEmpty
+    else {
+      reply.error("invalid_options")
+      return
+    }
+    guard #available(iOS 16.0, macOS 13.0, *) else {
+      reply.error("unsupported")
+      return
+    }
+    if inFlight != nil {
+      reply.error("busy")
+      return
+    }
+    guard let anchor = AoidPasskeyPlugin.presentationAnchor() else {
+      reply.error("no_window")
+      return
+    }
+    let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
+      relyingPartyIdentifier: rpId
+    )
+    let registration = provider.createCredentialRegistrationRequest(
+      challenge: challenge, name: userName, userID: userId
+    )
+    if let preference = AoidAuthorizationRequest.preference(args["userVerification"] as? String) {
+      registration.userVerificationPreference = preference
+    }
+    run(registration, anchor: anchor, reply: reply)
+  }
+
+  @available(iOS 16.0, macOS 13.0, *)
+  private func run(
+    _ authorization: ASAuthorizationRequest, anchor: ASPresentationAnchor, reply: AoidOnceResult
+  ) {
+    let request = AoidAuthorizationRequest(authorization, anchor: anchor) { [weak self] outcome in
       self?.inFlight = nil
       switch outcome {
-      case .asserted(let fields):
+      case .completed(let fields):
         reply.success(fields)
-      case .notAsserted(let code):
+      case .notCompleted(let code):
         reply.error(code)
       }
     }
@@ -200,37 +253,26 @@ final class AoidOnceResult {
   }
 }
 
-enum AoidAssertionOutcome {
-  case asserted([String: String])
-  case notAsserted(String)
+enum AoidAuthorizationOutcome {
+  case completed([String: String])
+  case notCompleted(String)
 }
 
-/// One modal platform-passkey assertion. Lives (held by the plugin's
+/// One modal platform-passkey request, an assertion or a registration. Lives (held by the plugin's
 /// `inFlight`) until the controller calls back exactly once.
 @available(iOS 16.0, macOS 13.0, *)
-final class AoidAssertionRequest: NSObject, ASAuthorizationControllerDelegate,
+final class AoidAuthorizationRequest: NSObject, ASAuthorizationControllerDelegate,
   ASAuthorizationControllerPresentationContextProviding
 {
   private let controller: ASAuthorizationController
   private let anchor: ASPresentationAnchor
-  private var completion: ((AoidAssertionOutcome) -> Void)?
+  private var completion: ((AoidAuthorizationOutcome) -> Void)?
 
   init(
-    rpId: String,
-    challenge: Data,
-    userVerification: String?,
+    _ request: ASAuthorizationRequest,
     anchor: ASPresentationAnchor,
-    completion: @escaping (AoidAssertionOutcome) -> Void
+    completion: @escaping (AoidAuthorizationOutcome) -> Void
   ) {
-    let provider = ASAuthorizationPlatformPublicKeyCredentialProvider(
-      relyingPartyIdentifier: rpId
-    )
-    let request = provider.createCredentialAssertionRequest(challenge: challenge)
-    if let preference = AoidAssertionRequest.preference(userVerification) {
-      request.userVerificationPreference = preference
-    }
-    // allowedCredentials stays EMPTY: the discoverable flow lets the user
-    // pick any passkey for this relying party.
     self.controller = ASAuthorizationController(authorizationRequests: [request])
     self.anchor = anchor
     self.completion = completion
@@ -251,21 +293,39 @@ final class AoidAssertionRequest: NSObject, ASAuthorizationControllerDelegate,
     controller: ASAuthorizationController,
     didCompleteWithAuthorization authorization: ASAuthorization
   ) {
+    if let registration = authorization.credential
+      as? ASAuthorizationPlatformPublicKeyCredentialRegistration
+    {
+      guard
+        let credentialId = AoidAuthorizationRequest.encoded(registration.credentialID),
+        let clientDataJSON = AoidAuthorizationRequest.encoded(registration.rawClientDataJSON),
+        let attestationObject = AoidAuthorizationRequest.encoded(registration.rawAttestationObject)
+      else {
+        finish(.notCompleted("failed"))
+        return
+      }
+      finish(.completed([
+        "credentialId": credentialId,
+        "clientDataJSON": clientDataJSON,
+        "attestationObject": attestationObject,
+      ]))
+      return
+    }
     guard
       let assertion = authorization.credential
         as? ASAuthorizationPlatformPublicKeyCredentialAssertion,
-      let credentialId = AoidAssertionRequest.encoded(assertion.credentialID),
-      let clientDataJSON = AoidAssertionRequest.encoded(assertion.rawClientDataJSON),
-      let authenticatorData = AoidAssertionRequest.encoded(assertion.rawAuthenticatorData),
-      let signature = AoidAssertionRequest.encoded(assertion.signature),
+      let credentialId = AoidAuthorizationRequest.encoded(assertion.credentialID),
+      let clientDataJSON = AoidAuthorizationRequest.encoded(assertion.rawClientDataJSON),
+      let authenticatorData = AoidAuthorizationRequest.encoded(assertion.rawAuthenticatorData),
+      let signature = AoidAuthorizationRequest.encoded(assertion.signature),
       // REQUIRED: AOID's discoverable finish resolves the account from the
       // user handle. A nil or empty userID is `failed`, never an empty field.
-      let userHandle = AoidAssertionRequest.encoded(assertion.userID)
+      let userHandle = AoidAuthorizationRequest.encoded(assertion.userID)
     else {
-      finish(.notAsserted("failed"))
+      finish(.notCompleted("failed"))
       return
     }
-    finish(.asserted([
+    finish(.completed([
       "credentialId": credentialId,
       "clientDataJSON": clientDataJSON,
       "authenticatorData": authenticatorData,
@@ -278,10 +338,10 @@ final class AoidAssertionRequest: NSObject, ASAuthorizationControllerDelegate,
     controller: ASAuthorizationController,
     didCompleteWithError error: Error
   ) {
-    finish(.notAsserted(AoidPasskeyErrorTable.code(for: error)))
+    finish(.notCompleted(AoidPasskeyErrorTable.code(for: error)))
   }
 
-  private func finish(_ outcome: AoidAssertionOutcome) {
+  private func finish(_ outcome: AoidAuthorizationOutcome) {
     guard let complete = completion else { return }
     completion = nil
     complete(outcome)

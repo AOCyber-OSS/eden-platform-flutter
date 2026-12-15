@@ -32,6 +32,9 @@
 //  16  an authenticator that THROWS (contract breach) -> a calm notice, the
 //      form unlocked, and the breach reported with a fixed message
 //  17  an isSupported that THROWS -> no button, the breach reported
+//  18  beside the submit: one row, a small square with the icon and no text,
+//      still announced by its label, and a tap signs in
+//  19  beside the submit, not offered -> the submit is full width
 
 import 'dart:async';
 
@@ -158,7 +161,11 @@ Future<AoidNativeFlow> _startedFlow(FakeAoidEndpoint fake) async {
 
 /// Pumps the form. Does NOT pump a second frame: tests decide when the
 /// isSupported probe is allowed to land.
-Future<void> _pumpForm(WidgetTester tester, AoidNativeFlow flow) async {
+Future<void> _pumpForm(
+  WidgetTester tester,
+  AoidNativeFlow flow, {
+  AoidLoginTheme theme = _copy,
+}) async {
   await tester.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => tester.binding.setSurfaceSize(null));
   await tester.pumpWidget(
@@ -168,7 +175,7 @@ Future<void> _pumpForm(WidgetTester tester, AoidNativeFlow flow) async {
         body: SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: AoidLoginForm(controller: flow),
+            child: AoidLoginForm(controller: flow, theme: theme),
           ),
         ),
       ),
@@ -605,5 +612,48 @@ void main() {
       expect(breach, isA<FlutterError>(), reason: 'reported, not masked');
       expect('$breach', isNot(contains('fake: isSupported broke')));
     });
+  });
+
+  const beside = AoidLoginTheme(
+    passkeyLabel: 'Sign in with Face ID',
+    passkeyPlacement: AoidPasskeyPlacement.besideSubmit,
+    passkeyIcon: Icon(Icons.face),
+  );
+
+  testWidgets('18. beside the submit: a small square that signs in', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final auth = _FakeAuthenticator();
+    debugAoidPasskeyAuthenticatorOverride = auth;
+    fake.scriptNativeCeremony([_challengeStep]);
+    await _pumpForm(tester, await _startedFlow(fake), theme: beside);
+    await tester.pumpAndSettle();
+
+    final submit = tester.getRect(_submitButton);
+    final face = tester.getRect(find.byKey(kAoidPasskeyBesideKey));
+    expect(face.left, greaterThan(submit.right));
+    expect(face.center.dy, moreOrLessEquals(submit.center.dy, epsilon: 0.5));
+    expect(face.height, moreOrLessEquals(submit.height, epsilon: 0.5));
+    expect(face.width, inInclusiveRange(44, 52));
+    expect(find.text('Sign in with Face ID'), findsNothing);
+    expect(find.bySemanticsLabel('Sign in with Face ID'), findsOneWidget);
+
+    await tester.tap(find.byKey(kAoidPasskeyBesideKey));
+    await tester.pumpAndSettle();
+    expect(auth.received, hasLength(1));
+    semantics.dispose();
+  });
+
+  testWidgets('19. beside the submit, not offered: full-width submit', (
+    tester,
+  ) async {
+    debugAoidPasskeyAuthenticatorOverride = _FakeAuthenticator(
+      supported: false,
+    );
+    await _pumpForm(tester, await _startedFlow(fake), theme: beside);
+    await tester.pumpAndSettle();
+    expect(find.byKey(kAoidPasskeyBesideKey), findsNothing);
+    expect(tester.getSize(_submitButton).width, 390 - 32);
   });
 }
