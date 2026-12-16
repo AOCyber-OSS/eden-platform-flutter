@@ -17,8 +17,13 @@
 //   getAssertion  {rpId, challenge, userVerification?, timeoutMs?}
 //                 -> {credentialId, clientDataJSON, authenticatorData,
 //                     signature, userHandle}   (unpadded base64url, all five)
+//   createCredential {rpId, challenge, userId, userName, userVerification?,
+//                 excludedCredentialIds?}
+//                 -> {credentialId, clientDataJSON, attestationObject}
+//   biometry      () -> faceID | touchID | opticID | none
+//                 (the Dart half of both is ../flow/aoid_passkey_creation.dart)
 //   error codes   cancelled | not_associated | unsupported | invalid_options
-//                 | busy | no_window | failed
+//                 | busy | no_window | already_exists | failed
 //
 // NOT EXPORTED, and riverpod-free: nothing here is a provider (riverpod 3's
 // default retry would turn a cancelled sheet into a 38-second spinner — see

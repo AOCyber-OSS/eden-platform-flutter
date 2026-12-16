@@ -67,6 +67,9 @@ import 'aoid_login_theme.dart';
 /// ambient theme produced. Not an input: nothing can be passed in through it.
 const kAoidAccentRuleKey = ValueKey<String>('aoid.login.accent-rule');
 
+/// Key on the small passkey button ([AoidPasskeyPlacement.besideSubmit]).
+const kAoidPasskeyBesideKey = ValueKey<String>('aoid.login.passkey-beside');
+
 /// The sealed AOID password step.
 ///
 /// ```dart
@@ -325,6 +328,43 @@ class _AoidLoginFormState extends State<AoidLoginForm> {
     return null;
   }
 
+  /// The small square passkey button at the submit's right: same height, an
+  /// outline from the ambient theme, the host's mark and no text.
+  Widget _besideButton(ThemeData theme, AoidLoginTheme copy, bool busy) {
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      enabled: !busy,
+      label: copy.passkeyLabel,
+      excludeSemantics: true,
+      onTap: busy ? null : _signInWithPasskey,
+      child: SizedBox(
+        key: kAoidPasskeyBesideKey,
+        width: 48,
+        child: OutlinedButton(
+          onPressed: busy ? null : _signInWithPasskey,
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: colors.onSurface,
+            backgroundColor: colors.surface,
+            side: BorderSide(color: colors.outlineVariant),
+            shape: RoundedRectangleBorder(
+              borderRadius: EdenRadii.borderRadiusLg,
+            ),
+          ),
+          child: _passkeyBusy
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : copy.passkeyIcon ?? const Icon(Icons.key_outlined, size: 20),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -337,6 +377,14 @@ class _AoidLoginFormState extends State<AoidLoginForm> {
     // sits at `webauthn_pending` does not make it vanish under the OS sheet.
     final offerPasskey =
         _passkeySupported && (_passkeyBusy || widget.controller.canUsePasskey);
+
+    final beside = copy.passkeyPlacement == AoidPasskeyPlacement.besideSubmit;
+    final submit = EdenButton(
+      label: copy.submitLabel,
+      onPressed: busy ? null : _submit,
+      loading: _submitting,
+      fullWidth: true,
+    );
 
     return AutofillGroup(
       child: Column(
@@ -407,13 +455,20 @@ class _AoidLoginFormState extends State<AoidLoginForm> {
             ),
           ],
           const SizedBox(height: 24),
-          EdenButton(
-            label: copy.submitLabel,
-            onPressed: busy ? null : _submit,
-            loading: _submitting,
-            fullWidth: true,
-          ),
-          if (offerPasskey) ...[
+          if (offerPasskey && beside)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: submit),
+                  const SizedBox(width: 10),
+                  _besideButton(theme, copy, busy),
+                ],
+              ),
+            )
+          else
+            submit,
+          if (offerPasskey && !beside) ...[
             const SizedBox(height: 12),
             // Below the password submit, in eden-ui's `secondary` variant: an
             // alternative, not the primary call to action. Colours come from

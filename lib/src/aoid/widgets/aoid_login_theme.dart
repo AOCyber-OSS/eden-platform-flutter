@@ -37,6 +37,8 @@ class AoidLoginTheme {
     this.emailLabel = 'Email',
     this.passwordLabel = 'Password',
     this.passkeyLabel = 'Sign in with a passkey',
+    this.passkeyPlacement = AoidPasskeyPlacement.belowSubmit,
+    this.passkeyIcon,
     this.mfaHeadline = 'Two-factor authentication',
     this.showMfaHeadline = true,
     this.otpLabel = 'Authentication code',
@@ -93,6 +95,14 @@ class AoidLoginTheme {
   /// unused.
   final String passkeyLabel;
 
+  /// Where the passkey control sits. Presentation only.
+  final AoidPasskeyPlacement passkeyPlacement;
+
+  /// [AoidPasskeyPlacement.besideSubmit] only: the mark in the small button.
+  /// An already-built widget for the reason [brandMark] gives. It is
+  /// decoration: the control is announced by [passkeyLabel].
+  final Widget? passkeyIcon;
+
   /// Title above the second-factor step.
   final String mfaHeadline;
 
@@ -134,6 +144,16 @@ class AoidLoginTheme {
 
   /// Label on the second-factor step's submit control.
   final String mfaSubmitLabel;
+}
+
+/// Where [AoidLoginForm] puts the passkey control.
+enum AoidPasskeyPlacement {
+  /// A full-width labelled button under the submit (the default).
+  belowSubmit,
+
+  /// A small square button at the submit's right, showing
+  /// [AoidLoginTheme.passkeyIcon] and announced by its label.
+  besideSubmit,
 }
 
 /// How the sealed [AoidMfaForm] collects an authenticator code.
