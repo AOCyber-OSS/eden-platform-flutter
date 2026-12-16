@@ -2,7 +2,9 @@
 
 * Added `AoidPasskeyCreator`: creates a platform passkey on iOS 16+ and macOS 13+ from the options
   AOID's `POST /account/mfa/passkeys` returns, and answers the WebAuthn registration JSON to send
-  back. Needs the same Associated Domains entitlement as passkey sign-in.
+  back. Needs the same Associated Domains entitlement as passkey sign-in. It honours
+  `excludeCredentials`, and creates nothing on an OS that cannot (iOS before 17.4, macOS before
+  13.5) when the list is not empty, so it never overwrites a passkey the account already has.
 * Added `AoidLoginTheme.passkeyPlacement` and `passkeyIcon`: the passkey control can be a small
   square button beside the submit. The default is unchanged.
 

@@ -13,6 +13,8 @@
 //   C7  an app without the native half answers unsupported
 //   C8  the device's biometry is named from a closed set; anything else,
 //       another platform or no native half is none
+//   C9  the passkeys the account has cross as ids; an empty or absent list
+//       sends no key; a malformed list never reaches the channel
 //
 // Every fixture is hand-written; the values carry `-` and `_` so a wrong
 // alphabet or a padding "fix" fails C2.
@@ -75,6 +77,55 @@ void main() {
     });
   });
 
+  test('C9 the passkeys the account has are excluded', () async {
+    native((_) async => _reply);
+    await _onIos.create(
+      _options()
+        ..['excludeCredentials'] = [
+          {'type': 'public-key', 'id': 'dHdvLXN0ZXA-_w'},
+          {
+            'type': 'public-key',
+            'id': 'b3RoZXI',
+            'transports': ['usb'],
+          },
+        ],
+    );
+    expect((calls.single.arguments as Map)['excludedCredentialIds'], [
+      'dHdvLXN0ZXA-_w',
+      'b3RoZXI',
+    ]);
+
+    for (final none in <Object?>[null, <Object?>[]]) {
+      calls.clear();
+      await _onIos.create(_options()..['excludeCredentials'] = none);
+      expect(
+        calls.single.arguments as Map,
+        isNot(contains('excludedCredentialIds')),
+      );
+    }
+
+    // Dropping an entry could overwrite the passkey it names.
+    calls.clear();
+    for (final bad in <Object?>[
+      'dHdv',
+      [7],
+      [
+        {'type': 'public-key'},
+      ],
+      [
+        {'id': 'dHdv'},
+        {'id': ''},
+      ],
+    ]) {
+      expect(
+        await _reason(_onIos, _options()..['excludeCredentials'] = bad),
+        AoidPasskeyCreationFailure.failed,
+        reason: '$bad',
+      );
+    }
+    expect(calls, isEmpty);
+  });
+
   test('C2 the reply becomes the registration JSON, bytes untouched', () async {
     native((_) async => _reply);
     final created = await _onIos.create(_options()) as AoidPasskeyCreated;
@@ -116,6 +167,7 @@ void main() {
       'cancelled': AoidPasskeyCreationFailure.cancelled,
       'not_associated': AoidPasskeyCreationFailure.notAssociated,
       'unsupported': AoidPasskeyCreationFailure.unsupported,
+      'already_exists': AoidPasskeyCreationFailure.alreadyExists,
       'busy': AoidPasskeyCreationFailure.failed,
       'no_window': AoidPasskeyCreationFailure.failed,
       'invented_later': AoidPasskeyCreationFailure.failed,

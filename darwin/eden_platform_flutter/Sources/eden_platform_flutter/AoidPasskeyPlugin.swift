@@ -13,10 +13,10 @@
 // copy. Methods `isSupported` -> Bool and `getAssertion` {rpId, challenge,
 // userVerification?, timeoutMs?} -> {credentialId, clientDataJSON,
 // authenticatorData, signature, userHandle}, and `createCredential` {rpId,
-// challenge, userId, userName, userVerification?} -> {credentialId,
-// clientDataJSON, attestationObject}, and `biometry` -> faceID | touchID |
-// opticID | none; error codes cancelled,
-// not_associated, unsupported, invalid_options, busy, no_window, failed. A
+// challenge, userId, userName, userVerification?, excludedCredentialIds?} ->
+// {credentialId, clientDataJSON, attestationObject}, and `biometry` -> faceID |
+// touchID | opticID | none; error codes cancelled, not_associated, unsupported,
+// invalid_options, busy, no_window, already_exists, failed. A
 // rename on either side fails only at runtime.
 //
 // WHY RAW BYTES: AOID verifies a signature over
@@ -158,7 +158,8 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       let challenge = Data(aoidBase64URL: challengeText), !challenge.isEmpty,
       let userIdText = args["userId"] as? String,
       let userId = Data(aoidBase64URL: userIdText), !userId.isEmpty,
-      let userName = args["userName"] as? String, !userName.isEmpty
+      let userName = args["userName"] as? String, !userName.isEmpty,
+      let excluded = AoidPasskeyPlugin.credentialIDs(args["excludedCredentialIds"])
     else {
       reply.error("invalid_options")
       return
@@ -184,7 +185,27 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
     if let preference = AoidAuthorizationRequest.preference(args["userVerification"] as? String) {
       registration.userVerificationPreference = preference
     }
+    if !excluded.isEmpty {
+      // The OS keeps one passkey per relying party and user id, and AOID uses
+      // one user id per account: an OS that cannot take this list would
+      // overwrite the passkey it names. Create nothing there.
+      guard #available(iOS 17.4, macOS 13.5, *) else {
+        reply.error("unsupported")
+        return
+      }
+      registration.excludedCredentials = excluded.map {
+        ASAuthorizationPlatformPublicKeyCredentialDescriptor(credentialID: $0)
+      }
+    }
     run(registration, anchor: anchor, reply: reply)
+  }
+
+  /// The decoded ids; empty when absent, nil when any entry is malformed.
+  static func credentialIDs(_ value: Any?) -> [Data]? {
+    guard let value = value else { return [] }
+    guard let texts = value as? [String] else { return nil }
+    let ids = texts.compactMap { Data(aoidBase64URL: $0) }.filter { !$0.isEmpty }
+    return ids.count == texts.count ? ids : nil
   }
 
   @available(iOS 16.0, macOS 13.0, *)
@@ -231,6 +252,11 @@ enum AoidPasskeyErrorTable {
   static func code(for error: Error) -> String {
     guard let authorizationError = error as? ASAuthorizationError else {
       return "failed"
+    }
+    if #available(iOS 18.0, macOS 15.0, *),
+      authorizationError.code == .matchedExcludedCredential
+    {
+      return "already_exists"
     }
     switch authorizationError.code {
     case .canceled:

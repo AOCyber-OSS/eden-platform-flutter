@@ -22,8 +22,14 @@ enum AoidPasskeyCreationFailure {
   notAssociated,
 
   /// No platform passkeys here: web, Android, an OS below iOS 16 / macOS 13,
-  /// or the native half is not linked.
+  /// or the native half is not linked. Also iOS before 17.4 / macOS before 13.5
+  /// when the account already has a passkey: those cannot be told not to
+  /// overwrite it.
   unsupported,
+
+  /// This device already holds one of the account's passkeys; it was left
+  /// alone. iOS 18 / macOS 15 and later say so; earlier ones answer [failed].
+  alreadyExists,
 
   /// Anything else.
   failed,
@@ -105,6 +111,10 @@ class AoidPasskeyCreator {
 
   /// Shows the system sheet for [publicKey], the
   /// `PublicKeyCredentialCreationOptions` AOID's begin call returned.
+  ///
+  /// `excludeCredentials` is honoured or nothing is created: the OS keeps one
+  /// passkey per relying party and user, so dropping it could overwrite the
+  /// user's two-step passkey.
   Future<AoidPasskeyCreation> create(Map<String, dynamic> publicKey) async {
     if (!_reachesNative) {
       return _not(AoidPasskeyCreationFailure.unsupported);
@@ -113,10 +123,12 @@ class AoidPasskeyCreator {
     final challenge = _text(publicKey, 'challenge');
     final userId = _text(publicKey['user'], 'id');
     final userName = _text(publicKey['user'], 'name');
+    final excluded = _excluded(publicKey['excludeCredentials']);
     if (rpId == null ||
         challenge == null ||
         userId == null ||
-        userName == null) {
+        userName == null ||
+        excluded == null) {
       return _not(AoidPasskeyCreationFailure.failed);
     }
     final verification = _text(
@@ -132,12 +144,14 @@ class AoidPasskeyCreator {
         'userId': userId,
         'userName': userName,
         'userVerification': ?verification,
+        if (excluded.isNotEmpty) 'excludedCredentialIds': excluded,
       });
     } on PlatformException catch (error) {
       return _not(switch (error.code) {
         'cancelled' => AoidPasskeyCreationFailure.cancelled,
         'not_associated' => AoidPasskeyCreationFailure.notAssociated,
         'unsupported' => AoidPasskeyCreationFailure.unsupported,
+        'already_exists' => AoidPasskeyCreationFailure.alreadyExists,
         _ => AoidPasskeyCreationFailure.failed,
       });
     } on MissingPluginException {
@@ -166,6 +180,14 @@ class AoidPasskeyCreator {
         'clientExtensionResults': <String, Object?>{},
       }),
     );
+  }
+
+  /// The ids in [list]; null when any entry cannot be read.
+  static List<String>? _excluded(Object? list) {
+    if (list == null) return const [];
+    if (list is! List) return null;
+    final ids = [for (final entry in list) ?_text(entry, 'id')];
+    return ids.length == list.length ? ids : null;
   }
 
   static String? _text(Object? map, String key) {
