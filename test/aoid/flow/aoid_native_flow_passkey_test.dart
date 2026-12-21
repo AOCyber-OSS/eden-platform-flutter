@@ -37,6 +37,9 @@
 //  14  NO RETRY: every test from 4 to 13 pins the exact /verify and /start
 //      counts
 //  16  AoidPasskeyOutcome is public; the authenticator interface is not
+//  17  signInWithDevicePasskey: the public entry point an app calls. It runs
+//      the same ceremony with the SDK's OWN authenticator (the resolver), so
+//      an app never holds or supplies one; before begin -> unavailable
 //
 // (Item 15, the assertion source gate, lives in aoid_native_flow_test.dart
 // group 8.)
@@ -45,6 +48,7 @@ import 'dart:io';
 
 import 'package:eden_platform_flutter/eden_platform.dart';
 import 'package:eden_platform_flutter/src/aoid/passkey/aoid_passkey_authenticator.dart';
+import 'package:eden_platform_flutter/src/aoid/passkey/aoid_passkey_resolver.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -547,6 +551,48 @@ void main() {
         kFakeCodeChallenge,
       );
       expect(verifies(), hasLength(1), reason: '14: the challenge only');
+    });
+  });
+
+  group('17 signInWithDevicePasskey: the SDK supplies its own authenticator', () {
+    tearDown(() => debugAoidPasskeyAuthenticatorOverride = null);
+
+    test('17a runs the ceremony through the resolved authenticator', () async {
+      final sdkOwn = _FakeAuthenticator(
+        const AoidPasskeyAsserted(_assertionJson),
+      );
+      debugAoidPasskeyAuthenticatorOverride = sdkOwn;
+      fake.scriptNativeCeremony([
+        const FakeNativeAdvance(
+          next: 'webauthn',
+          webauthnChallenge: _challengeJson,
+        ),
+        const FakeNativeTerminal('code-passkey-alpha'),
+      ]);
+      await begin();
+
+      final outcome = await flow.signInWithDevicePasskey();
+
+      expect(outcome, AoidPasskeyOutcome.completed);
+      expect(flow.authorizationCode, 'code-passkey-alpha');
+      expect(sdkOwn.received, hasLength(1));
+      expect(verifies()[1].fields['webauthn_response'], _assertionJson);
+      expect(verifies(), hasLength(2));
+      expect(starts(), hasLength(1));
+    });
+
+    test('17b before begin -> unavailable, the authenticator is never asked, '
+        'zero requests', () async {
+      final sdkOwn = _FakeAuthenticator(
+        const AoidPasskeyAsserted(_assertionJson),
+      );
+      debugAoidPasskeyAuthenticatorOverride = sdkOwn;
+
+      final outcome = await flow.signInWithDevicePasskey();
+
+      expect(outcome, AoidPasskeyOutcome.unavailable);
+      expect(sdkOwn.received, isEmpty);
+      expect(fake.nativeRequests, isEmpty);
     });
   });
 
