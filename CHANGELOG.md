@@ -1,5 +1,8 @@
 ## Unreleased
 
+* Added `AoidNativeFlow.signInWithDevicePasskey()`: the discoverable passkey sign-in with the
+  SDK's own authenticator, for an app screen outside the sealed login form. The authenticator
+  stays unexported, so an app still cannot supply or replace one.
 * Added `AoidPasskeyCreator`: creates a platform passkey on iOS 16+ and macOS 13+ from the options
   AOID's `POST /account/mfa/passkeys` returns, and answers the WebAuthn registration JSON to send
   back. Needs the same Associated Domains entitlement as passkey sign-in. It honours

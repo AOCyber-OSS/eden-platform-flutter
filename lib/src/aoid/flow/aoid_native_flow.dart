@@ -7,6 +7,7 @@ import '../../auth/native_ceremony.dart';
 import '../../auth/auth_strategy.dart' show RedirectRequired;
 import '../claims/tenant_ref.dart' show AoidActiveTenantSlug;
 import '../passkey/aoid_passkey_authenticator.dart';
+import '../passkey/aoid_passkey_resolver.dart';
 import '../transport/aoid_error.dart';
 import '../transport/aoid_native_client.dart';
 import 'aoid_passkey_outcome.dart';
@@ -385,6 +386,17 @@ class AoidNativeFlow implements NativeCeremony {
       _ => AoidPasskeyOutcome.interrupted,
     };
   }
+
+  /// [signInWithPasskey] with the SDK's OWN authenticator, for an app that
+  /// drives the ceremony outside the sealed login form (a "welcome back"
+  /// screen, a "use Face ID instead" button).
+  ///
+  /// The app never holds, supplies or wraps an authenticator: the resolver is
+  /// still unexported, and its override exists only under asserts, so a
+  /// release build always talks to the platform channel. Every outcome and
+  /// every request count is exactly [signInWithPasskey]'s.
+  Future<AoidPasskeyOutcome> signInWithDevicePasskey() =>
+      signInWithPasskey(resolveAoidPasskeyAuthenticator());
 
   /// Starts a fresh ceremony with the last [begin]'s arguments, then answers
   /// [outcome] — or [AoidPasskeyOutcome.interrupted] when the restart itself
