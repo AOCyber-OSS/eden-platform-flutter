@@ -10,6 +10,12 @@
   13.5) when the list is not empty, so it never overwrites a passkey the account already has.
 * Added `AoidLoginTheme.passkeyPlacement` and `passkeyIcon`: the passkey control can be a small
   square button beside the submit. The default is unchanged.
+* Added `AoidLoginTheme.pasteCodeLabel`: with `AoidCodeEntry.segmented`, a small "Paste code"
+  button under the six digit boxes reads the clipboard into the form's own code field and submits
+  as if typed, but only when the clipboard holds exactly one standalone six-digit code ("123456",
+  "123 456", "123-456"). A phone number, a longer number or two codes shows a notice and leaves
+  the field alone, so no MFA attempt is spent on a guess. Null (the default) draws no button, and
+  no callback hands the code to the app. Test key: `kAoidMfaPasteCodeKey`.
 
 ## 0.2.0
 

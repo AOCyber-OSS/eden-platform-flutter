@@ -24,6 +24,7 @@
 
 import 'package:eden_ui_flutter/eden_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../flow/aoid_native_flow.dart';
 import 'aoid_login_theme.dart';
@@ -121,7 +122,7 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
       );
       return;
     }
-    setState(() {});
+    setState(() => _pasteMissed = false);
     if (clean.length == 6 && !_submitting) _submit();
   }
 
@@ -129,7 +130,46 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
   /// The code typed so far is dropped either way.
   void _toggleBackup() {
     _otpCtrl.clear();
-    setState(() => _backup = !_backup);
+    setState(() {
+      _backup = !_backup;
+      _pasteMissed = false;
+    });
+  }
+
+  /// Whether the step can still take a code.
+  bool get _awaiting => widget.controller.state is AoidFlowAwaitingFactor;
+
+  /// A pasted code: six ASCII digits, optionally grouped 3+3 by ONE space or
+  /// hyphen, with no digit — and no separator-then-digit — on either side. So
+  /// "Your code: 123-456" and "123 456" match; "555-123-4567" and "12345678"
+  /// do not.
+  static final RegExp _pastedCode = RegExp(
+    r'(?<![0-9])(?<![0-9][ -])([0-9]{3})[ -]?([0-9]{3})(?![ -]?[0-9])',
+  );
+
+  /// [AoidLoginTheme.pasteCodeLabel]: the last paste found no six-digit code.
+  bool _pasteMissed = false;
+
+  /// [AoidLoginTheme.pasteCodeLabel]: reads the clipboard into this form's OWN
+  /// controller, so the code takes the typed path (the listener cleans it and
+  /// submits on the sixth digit). The clipboard text is held only in this
+  /// method's locals: it is not stored, logged or handed to the app.
+  Future<void> _pasteCode() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted || !_boxes || _submitting || !_awaiting) return;
+    final runs = _pastedCode.allMatches(data?.text ?? '').toList();
+    // Exactly ONE standalone code, or nothing: a phone number, a longer
+    // number or two candidate codes would otherwise spend an MFA attempt on
+    // a guess.
+    if (runs.length != 1) {
+      setState(() => _pasteMissed = true);
+      return;
+    }
+    final code = runs.single.group(1)! + runs.single.group(2)!;
+    _otpCtrl.value = TextEditingValue(
+      text: code,
+      selection: TextSelection.collapsed(offset: code.length),
+    );
   }
 
   List<String> get _methods {
@@ -303,11 +343,31 @@ class _AoidMfaFormState extends State<AoidMfaForm> {
               ),
             ),
             const SizedBox(height: 16),
+          ] else if (_boxes && _pasteMissed) ...[
+            Semantics(
+              liveRegion: true,
+              child: const EdenAlert(
+                message: 'No 6-digit code on the clipboard',
+                variant: EdenAlertVariant.warning,
+              ),
+            ),
+            const SizedBox(height: 16),
           ],
 
-          if (canType && _boxes)
-            _digitBoxes(theme, copy)
-          else if (canType && _segmented)
+          if (canType && _boxes) ...[
+            _digitBoxes(theme, copy),
+            if (copy.pasteCodeLabel case final label?) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  key: kAoidMfaPasteCodeKey,
+                  onPressed: _submitting || !_awaiting ? null : _pasteCode,
+                  icon: const Icon(Icons.content_paste, size: 18),
+                  label: Text(label),
+                ),
+              ),
+            ],
+          ] else if (canType && _segmented)
             TextField(
               key: kAoidMfaBackupFieldKey,
               controller: _otpCtrl,
@@ -462,3 +522,8 @@ const kAoidMfaSegmentedFieldKey = ValueKey<String>('aoid.mfa.segmented-field');
 
 /// Key on the MFA step's accent rule, so a test can sample the ambient colour.
 const kAoidMfaAccentRuleKey = ValueKey<String>('aoid.mfa.accent-rule');
+
+/// Key on the segmented entry's opt-in paste button
+/// ([AoidLoginTheme.pasteCodeLabel]). A ValueKey: it names a widget, never a
+/// State.
+const kAoidMfaPasteCodeKey = ValueKey<String>('aoid.mfa.paste-code');

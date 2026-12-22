@@ -50,6 +50,7 @@ class AoidLoginTheme {
     this.mfaInstruction = '',
     this.backupInstruction = '',
     this.mfaRejectedMessage = 'That code was not accepted. Try again.',
+    this.pasteCodeLabel,
   });
 
   /// Title above the password step.
@@ -138,6 +139,14 @@ class AoidLoginTheme {
   /// single field keeps its fixed line. Still a fixed string: a refused
   /// second factor is reported without a reason.
   final String mfaRejectedMessage;
+
+  /// [AoidCodeEntry.segmented] only: the label on a small button under the
+  /// digit boxes that reads a code from the clipboard into the boxes. Null
+  /// (the default) draws no button.
+  ///
+  /// The form reads the clipboard into its OWN code field, as if the code had
+  /// been typed: nothing is handed back to the app.
+  final String? pasteCodeLabel;
 
   /// Label for the TOTP / backup-code field.
   final String otpLabel;
