@@ -1,6 +1,6 @@
 name: eden_platform_flutter
 description: "Shared auth, navigation, and platform shell for all Eden apps."
-version: 0.2.0
+version: 0.4.0
 homepage:
 publish_to: none
 
@@ -53,7 +53,13 @@ dependencies:
   eden_ui_flutter:
     git:
       url: https://git.aocyber.ai/eden-ui-flutter.git
-      ref: vanity-pin-0539e6d
+      # A version RANGE over release tags, not one ref: an exact ref forced every
+      # consumer on a different eden_ui_flutter into dependency_overrides.
+      # A consumer declares the same url + tag_pattern and any compatible
+      # version; pub then agrees on one. pub skips a tag whose pubspec version
+      # differs from the tag name (v2.1.0 and v2.3.0 are such tags).
+      tag_pattern: v{{version}}
+    version: ^2.2.2
   # JWT exp-claim decoding for ProactiveRefresh (upstream from eden-biz).
   dart_jsonwebtoken: ^2.0.0
   # Networking — gold-standard dio_client donated from AODex.

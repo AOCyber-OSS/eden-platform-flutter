@@ -1,4 +1,12 @@
-## Unreleased
+## 0.4.0
+
+Tag v0.3.0 was cut with `version: 0.2.0` in the pubspec, so 0.3.0 has no section here. From this
+release the pubspec version and the tag agree.
+
+* `eden_ui_flutter` is now a version range (`^2.2.2`, resolved over its `v*` tags) instead of one
+  pinned ref. To drop your `dependency_overrides` entry, declare `eden_ui_flutter` with the same
+  `url` and `tag_pattern: v{{version}}` plus a `version:`. A consumer that still uses `ref:` needs
+  to keep its override.
 
 * Added `AoidNativeFlow.signInWithDevicePasskey()`: the discoverable passkey sign-in with the
   SDK's own authenticator, for an app screen outside the sealed login form. The authenticator

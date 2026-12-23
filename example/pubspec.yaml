@@ -24,7 +24,8 @@ dependencies:
   eden_ui_flutter:
     git:
       url: https://git.aocyber.ai/eden-ui-flutter.git
-      ref: v2.3.0
+      tag_pattern: v{{version}}
+    version: ^2.2.2
 
 dev_dependencies:
   flutter_test:
@@ -34,10 +35,6 @@ dev_dependencies:
 # Keep monorepo dev working — when running this example inside eden-libs,
 # redirect transitive deps to local paths.
 dependency_overrides:
-  eden_ui_flutter:
-    git:
-      url: https://git.aocyber.ai/eden-ui-flutter.git
-      ref: v2.3.0
   eden_platform_api_dart:
     git:
       url: https://git.aocyber.ai/eden-platform-api-dart.git

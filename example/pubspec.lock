@@ -192,16 +192,16 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.2.0"
+    version: "0.4.0"
   eden_ui_flutter:
     dependency: "direct main"
     description:
       path: "."
-      ref: "v2.3.0"
-      resolved-ref: be73ba3223561954179776863bd07900695855c6
+      resolved-ref: "2b7b59a65b6a7773aa6be62a479bbf31317f0e00"
+      tag-pattern: "v{{version}}"
       url: "https://git.aocyber.ai/eden-ui-flutter.git"
     source: git
-    version: "2.2.1"
+    version: "2.2.2"
   fake_async:
     dependency: transitive
     description:
