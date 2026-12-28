@@ -182,6 +182,32 @@ class AoidPasskeyCreator {
     );
   }
 
+  /// Tells the device that the passkey [credentialId] for [rpId] is gone, so
+  /// it stops offering it (aodex#1837). iOS 26 / macOS 26 and later delete or
+  /// hide it; anything older, Android, web or a missing native half answers
+  /// false without asking. Never throws.
+  ///
+  /// Call it only after the server removed the passkey, and only with an id
+  /// this app kept when it made the passkey here: never one read from a list
+  /// the server sent.
+  Future<bool> reportRemoved({
+    required String rpId,
+    required String credentialId,
+  }) async {
+    if (!_reachesNative || rpId.isEmpty || credentialId.isEmpty) return false;
+    try {
+      final reply = await _channel.invokeMethod<Object?>(
+        'reportUnknownCredential',
+        {'rpId': rpId, 'credentialId': credentialId},
+      );
+      return reply == true;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
   /// The ids in [list]; null when any entry cannot be read.
   static List<String>? _excluded(Object? list) {
     if (list == null) return const [];

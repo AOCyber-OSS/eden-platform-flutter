@@ -15,7 +15,8 @@
 // authenticatorData, signature, userHandle}, and `createCredential` {rpId,
 // challenge, userId, userName, userVerification?, excludedCredentialIds?} ->
 // {credentialId, clientDataJSON, attestationObject}, and `biometry` -> faceID |
-// touchID | opticID | none; error codes cancelled, not_associated, unsupported,
+// touchID | opticID | none, and `reportUnknownCredential` {rpId, credentialId}
+// -> Bool (aodex#1837: true once the OS took the report); error codes cancelled, not_associated, unsupported,
 // invalid_options, busy, no_window, already_exists, failed. A
 // rename on either side fails only at runtime.
 //
@@ -91,6 +92,8 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       result(AoidPasskeyPlugin.biometry())
     case "createCredential":
       createCredential(call.arguments, reply: AoidOnceResult(result))
+    case "reportUnknownCredential":
+      reportUnknownCredential(call.arguments, reply: AoidOnceResult(result))
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -198,6 +201,39 @@ public final class AoidPasskeyPlugin: NSObject, FlutterPlugin {
       }
     }
     run(registration, anchor: anchor, reply: reply)
+  }
+
+  /// Tells the OS that a passkey of this app's relying party no longer exists
+  /// on the server, so it deletes or hides it (aodex#1837). iOS 26 / macOS 26
+  /// and later; older systems answer `unsupported`. Never shows UI.
+  ///
+  /// The app calls this only after its server removed the passkey, with the
+  /// credential id it kept when the passkey was made on this device.
+  private func reportUnknownCredential(_ arguments: Any?, reply: AoidOnceResult) {
+    guard
+      let args = arguments as? [String: Any],
+      let rpId = args["rpId"] as? String, !rpId.isEmpty,
+      let idText = args["credentialId"] as? String,
+      let credentialId = Data(aoidBase64URL: idText), !credentialId.isEmpty
+    else {
+      reply.error("invalid_options")
+      return
+    }
+    guard #available(iOS 26.0, macOS 26.0, *) else {
+      reply.error("unsupported")
+      return
+    }
+    Task {
+      do {
+        try await ASCredentialUpdater().reportUnknownPublicKeyCredential(
+          relyingPartyIdentifier: rpId, credentialID: credentialId
+        )
+        reply.success(true)
+      } catch {
+        // NO OS TEXT CROSSES THE CHANNEL.
+        reply.error("failed")
+      }
+    }
   }
 
   /// The decoded ids; empty when absent, nil when any entry is malformed.
