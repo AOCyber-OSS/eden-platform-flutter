@@ -1,3 +1,11 @@
+## Unreleased
+
+* Added `AoidPasskeyCreator.reportRemoved(rpId:, credentialId:)`: tells the device that a passkey
+  this app made was removed on the server, so iOS 26 / macOS 26 and later stop offering it
+  (`ASCredentialUpdater.reportUnknownPublicKeyCredential`). Older systems, Android, web and an app
+  without the native half answer false without a call. It never throws and shows no UI. Pass only a
+  credential id the app kept when it made the passkey on this device (aodex#1837).
+
 ## 0.4.0
 
 Tag v0.3.0 was cut with `version: 0.2.0` in the pubspec, so 0.3.0 has no section here. From this

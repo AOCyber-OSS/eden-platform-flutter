@@ -21,7 +21,9 @@
 //                 excludedCredentialIds?}
 //                 -> {credentialId, clientDataJSON, attestationObject}
 //   biometry      () -> faceID | touchID | opticID | none
-//                 (the Dart half of both is ../flow/aoid_passkey_creation.dart)
+//   reportUnknownCredential {rpId, credentialId} -> bool   (iOS 26 / macOS 26)
+//                 (the Dart half of these three is
+//                 ../flow/aoid_passkey_creation.dart)
 //   error codes   cancelled | not_associated | unsupported | invalid_options
 //                 | busy | no_window | already_exists | failed
 //
