@@ -16,6 +16,14 @@
 //   C9  the passkeys the account has cross as ids; an empty or absent list
 //       sends no key; a malformed list never reaches the channel
 //
+// Telling the device a passkey is gone (aodex#1837, iOS 26):
+//   R1  the relying party and credential id cross as `reportUnknownCredential`
+//       with exactly those two keys, the id untouched
+//   R2  the native half's answer is reported; any error code, or no native
+//       half, is not reported, and nothing throws
+//   R3  an empty relying party or credential id never reaches the channel
+//   R4  Android and web answer not reported without a call
+//
 // Every fixture is hand-written; the values carry `-` and `_` so a wrong
 // alphabet or a padding "fix" fails C2.
 
@@ -235,6 +243,83 @@ void main() {
       platform: TargetPlatform.android,
     );
     expect(await android.biometry(), AoidBiometry.none);
+    expect(calls, isEmpty);
+  });
+
+  test('R1 a removed passkey crosses as rpId and credentialId', () async {
+    native((_) async => true);
+    await _onIos.reportRemoved(
+      rpId: 'auth.aocyber.ai',
+      credentialId: 'AQID-_cred_ID-4',
+    );
+    expect(calls.single.method, 'reportUnknownCredential');
+    expect(calls.single.arguments, {
+      'rpId': 'auth.aocyber.ai',
+      'credentialId': 'AQID-_cred_ID-4',
+    });
+  });
+
+  test(
+    'R2 the answer is reported; an error or no native half is not',
+    () async {
+      native((_) async => true);
+      expect(
+        await _onIos.reportRemoved(rpId: 'auth.aocyber.ai', credentialId: 'AQ'),
+        isTrue,
+      );
+      for (final code in ['unsupported', 'failed', 'invalid_options']) {
+        native(
+          (_) async => throw PlatformException(code: code, message: 'OS text'),
+        );
+        expect(
+          await _onIos.reportRemoved(
+            rpId: 'auth.aocyber.ai',
+            credentialId: 'AQ',
+          ),
+          isFalse,
+          reason: code,
+        );
+      }
+      native((_) async => null);
+      expect(
+        await _onIos.reportRemoved(rpId: 'auth.aocyber.ai', credentialId: 'AQ'),
+        isFalse,
+      );
+      messenger.setMockMethodCallHandler(_channel, null);
+      expect(
+        await _onIos.reportRemoved(rpId: 'auth.aocyber.ai', credentialId: 'AQ'),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'R3 an empty rp id or credential id never reaches the channel',
+    () async {
+      native((_) async => true);
+      expect(await _onIos.reportRemoved(rpId: '', credentialId: 'AQ'), isFalse);
+      expect(
+        await _onIos.reportRemoved(rpId: 'auth.aocyber.ai', credentialId: ''),
+        isFalse,
+      );
+      expect(calls, isEmpty);
+    },
+  );
+
+  test('R4 Android and web are not reported without a call', () async {
+    native((_) async => true);
+    for (final creator in const [
+      AoidPasskeyCreator(isWeb: false, platform: TargetPlatform.android),
+      AoidPasskeyCreator(isWeb: true, platform: TargetPlatform.iOS),
+    ]) {
+      expect(
+        await creator.reportRemoved(
+          rpId: 'auth.aocyber.ai',
+          credentialId: 'AQ',
+        ),
+        isFalse,
+      );
+    }
     expect(calls, isEmpty);
   });
 
